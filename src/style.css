@@ -17,6 +17,13 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 .bar{height:16px;border-radius:10px;background:#2b2344cc;border:3px solid var(--ink);overflow:hidden}
 .bar i{display:block;height:100%;width:100%;border-radius:6px;background:#ff4d6d;transform-origin:0 50%;transition:transform .15s}
 #bossname{font-size:17px;display:block;margin:2px 0 3px;white-space:nowrap}
+#task{font-size:15px;margin-top:5px;-webkit-text-stroke-width:4px}#task.done{color:#8df08a}
+#dash{position:fixed;z-index:1;right:max(22px,env(safe-area-inset-right));bottom:84px;width:88px;height:88px;border-radius:50%;border:5px solid var(--ink);background:conic-gradient(#3fb8ff var(--p,100%),#2b234499 0);display:grid;place-items:center;opacity:.92;transition:transform .1s}
+#dash.up{box-shadow:0 5px 0 var(--ink)}#dash:active{transform:scale(.9)}#dash svg{width:48px;height:48px;fill:#fff;stroke:var(--ink);stroke-width:3;stroke-linejoin:round;pointer-events:none}
+.hush #dash,.intro #dash{visibility:hidden}
+.perks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.perk{background:#e9fbe6;border:4px solid var(--ink);border-bottom-width:9px;border-radius:18px;padding:12px 5px;display:grid;justify-items:center;align-content:start;gap:6px;font-size:18px;min-height:150px}
+.perk svg{width:52px;height:52px}.perk small{font:600 13px/1.2 system-ui,sans-serif}.perk:hover{background:#c9f5c2}.perk:active{transform:translateY(3px)}
 #side{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .coins{display:flex;align-items:center;gap:6px;font-size:25px}
 .coin{width:23px;height:23px;border-radius:50%;background:radial-gradient(circle at 50% 50%,#ffe27a 38%,var(--gold) 42%);border:3px solid var(--ink);display:inline-block;flex:none}
@@ -72,5 +79,6 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
  .card.wide h1{font-size:25px}.card.wide .sum{font-size:20px}
  .card.wide .ups,.card.wide .skins{grid-column:1}.card.wide .acts{grid-column:2;grid-row:2/4}
  .up svg{width:26px;height:26px}
+ .perk{min-height:0;padding:7px 4px}.perk svg{width:38px;height:38px}#dash{bottom:44px}
 }
 @media(prefers-reduced-motion:reduce){#time.low,.card{animation:none}}

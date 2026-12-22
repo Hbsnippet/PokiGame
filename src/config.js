@@ -8,14 +8,17 @@ export const PITCH = BLOCK + ROAD;
 export const BLOCKS = 5;
 export const HALF = (BLOCKS * PITCH + ROAD) / 2; // half the width of the walkable town
 
-export const RACCOON_SPEED = 10;
+export const RACCOON_SPEED = 11;
+export const DASH = { time: 0.2, speed: 36, cool: 1.4, whip: 0.7, bonus: 1.8 };
+export const HIT_COST = 3; // seconds lost when a landmark hits you
+export const FEVER_AT = 60; // combo that sets the ball on fire
 export const RACCOON_R = 0.55;
 
 export const MAX_BALL = 14;
 export const ballRadius = (lvl) => 0.72 + 0.2 * (lvl - 1);
 export const chainLength = (lvl) => 3.2 + 0.36 * (lvl - 1);
 // Trash needed to go from ball size lvl to lvl + 1.
-export const xpNeed = (lvl) => Math.round(8 * Math.pow(1.5, lvl - 1));
+export const xpNeed = (lvl) => Math.round(11 * Math.pow(1.55, lvl - 1));
 
 // hx/hz: half footprint, h: height, solid: blocks the raccoon.
 export const PROPS = {
@@ -27,24 +30,25 @@ export const PROPS = {
   fence:    { hx: 1.5, hz: 0.15, h: 0.9, hp: 0.6, xp: 2, coins: 0, tier: 0 },
   bench:    { hx: 0.9, hz: 0.4, h: 0.8, hp: 0.9, xp: 3, coins: 1, tier: 0 },
   lamp:     { hx: 0.25, hz: 0.25, h: 3.4, hp: 1.2, xp: 3, coins: 1, tier: 1 },
+  tnt:      { hx: 0.5, hz: 0.5, h: 1.3, hp: 0.4, xp: 3, coins: 1, tier: 1 },
   tree:     { hx: 0.6, hz: 0.6, h: 3.4, hp: 2, xp: 4, coins: 1, tier: 1, solid: true },
-  car:      { hx: 1.8, hz: 0.9, h: 1.5, hp: 4, xp: 8, coins: 3, tier: 1, solid: true },
-  house:    { hx: 2.5, hz: 2.3, h: 4.2, hp: 11, xp: 20, coins: 6, tier: 2, solid: true },
-  shop:     { hx: 3.4, hz: 2.6, h: 4.2, hp: 30, xp: 42, coins: 12, tier: 3, solid: true },
-  flats:    { hx: 2.9, hz: 2.9, h: 7.5, hp: 70, xp: 80, coins: 20, tier: 4, solid: true },
-  tower:    { hx: 3.2, hz: 3.2, h: 11, hp: 140, xp: 140, coins: 35, tier: 5, solid: true },
-  landmark: { hx: 5, hz: 5, h: 13, hp: 420, xp: 0, coins: 100, tier: 6, solid: true },
+  car:      { hx: 1.8, hz: 0.9, h: 1.5, hp: 4, xp: 8, coins: 2, tier: 1, solid: true },
+  house:    { hx: 2.5, hz: 2.3, h: 4.2, hp: 11, xp: 20, coins: 3, tier: 2, solid: true },
+  shop:     { hx: 3.4, hz: 2.6, h: 4.2, hp: 30, xp: 42, coins: 5, tier: 3, solid: true },
+  flats:    { hx: 2.9, hz: 2.9, h: 7.5, hp: 70, xp: 80, coins: 8, tier: 4, solid: true },
+  tower:    { hx: 3.2, hz: 3.2, h: 11, hp: 140, xp: 140, coins: 12, tier: 5, solid: true },
+  landmark: { hx: 5, hz: 5, h: 13, hp: 420, xp: 0, coins: 60, tier: 6, solid: true },
 };
 
-export const landmarkHp = (level) => Math.round(480 * Math.pow(1.27, Math.min(level, 8) - 1) * Math.pow(1.075, Math.max(0, Math.min(level, 60) - 8)));
-export const townToughness = (level) => 1 + 0.07 * Math.min(level - 1, 20);
+export const landmarkHp = (level) => Math.round(1200 * Math.pow(1.3, Math.min(level, 6) - 1) * Math.pow(1.015, Math.max(0, Math.min(level, 60) - 6)));
+export const townToughness = (level) => 1 + 0.12 * Math.min(level - 1, 25);
 export const vanCount = (level) => (level < 2 ? 0 : Math.min(1 + Math.floor(level / 2), 6));
 
 export const UPGRADES = {
-  size:  { max: 7, base: 60, grow: 1.75 },
-  power: { max: 50, base: 40, grow: 1.27 },
-  speed: { max: 8, base: 50, grow: 1.6 },
-  value: { max: 10, base: 45, grow: 1.6 },
+  size:  { max: 7, base: 160, grow: 1.9 },
+  power: { max: 50, base: 80, grow: 1.3 },
+  speed: { max: 8, base: 104, grow: 1.7 },
+  value: { max: 10, base: 104, grow: 1.7 },
 };
 export const upgradeCost = (id, owned) =>
   Math.round((UPGRADES[id].base * Math.pow(UPGRADES[id].grow, owned)) / 5) * 5;
@@ -59,6 +63,18 @@ export const SKINS = [
   { id: 'planet', cost: 9000 },
   { id: 'disco', cost: 15000 },
 ];
+
+// Every third size-up in a round you pick one of these.
+export const PERKS = ['twin', 'boom', 'chain', 'zap', 'quake', 'heavy', 'time'];
+
+// How each landmark fights back.
+export const ATTACKS = { duck: ['lob'], donut: ['roll'], snowman: ['ice'], castle: ['volley'], robot: ['beam', 'lob'], rocket: ['homing'] };
+export const attackGap = (level) => Math.max(1.5, 3.8 - 0.22 * (level - 1));
+
+export const MISSIONS = [
+  { id: 'car', n: 6 }, { id: 'tnt', n: 6 }, { id: 'house', n: 8 }, { id: 'combo', n: 40 }, { id: 'tree', n: 14 }, { id: 'shop', n: 5 }, { id: 'dash', n: 12 },
+];
+export const missionPay = (level) => 60 + 15 * Math.min(level, 20);
 
 // Six towns, then they repeat with tougher buildings.
 export const TOWNS = [

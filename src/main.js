@@ -24,7 +24,8 @@ let state = 'ready'; // ready | play | paused | ending | panel | busy
 let speed = 1, freeze = 0, lastTick = 0, usedExtra = false, endT = 0;
 
 function loadLevel() {
-  sim = new Sim({ level: save.level, upgrades: save.up });
+  // A new layout every try, so a retry is never the same round.
+  sim = new Sim({ level: save.level, upgrades: save.up, seed: DEBUG && window.__seed ? window.__seed : (Math.random() * 1e9) | 0 });
   view.load(sim);
   usedExtra = false;
   speed = 1;
@@ -32,7 +33,8 @@ function loadLevel() {
   $('bossname').textContent = `${t('town')} ${save.level}: ${x}`;
   $('goal').textContent = t('goal', { x });
   $('how').textContent = t(touchy ? 'touch' : 'mouse');
-  $('keys').textContent = touchy ? '' : t('keys');
+  $('keys').textContent = save.level > 1 || touchy ? t(touchy ? 'how2' : 'how2k') : `${t('keys')} · ${t('how2k')}`;
+  $('dash').hidden = !touchy;
   $('hint').classList.remove('off');
   $('panel').hidden = true;
   document.body.classList.remove('hush');
@@ -58,10 +60,11 @@ const KEYMAP = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 
 addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && !(e.code === 'Space' && e.target.tagName === 'BUTTON')) e.preventDefault();
   audio.unlock();
-  if ((e.code === 'Escape' || (e.code === 'Space' && e.target.tagName !== 'BUTTON')) && !e.repeat) {
+  if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
     if (state === 'play') return pause();
     if (state === 'paused') return resume();
   }
+  if (e.code === 'Space' && !e.repeat && state === 'play') return dash();
   if (!KEYMAP[e.code]) return;
   keys.add(KEYMAP[e.code]);
   ptr.mouse = false;
@@ -76,6 +79,7 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 const canvas = $('game');
 canvas.addEventListener('pointerdown', (e) => {
   audio.unlock();
+  if (state === 'play' && (e.pointerType === 'mouse' || ptr.on)) dash(); // click, or tap with a second finger
   begin();
   if (e.pointerType === 'mouse') {
     Object.assign(ptr, { mouse: true, x: e.clientX, y: e.clientY });
@@ -100,6 +104,8 @@ addEventListener('pointermove', (e) => {
   if (d > 46) { ptr.ox += (dx / d) * (d - 46); ptr.oy += (dy / d) * (d - 46); }
   stick();
 });
+const dash = () => { if (state === 'play') sim.dash(); };
+$('dash').addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); dash(); });
 const lift = (e) => { if (e.pointerId === ptr.id) { ptr.on = false; ptr.id = null; stick(); } };
 addEventListener('pointerup', lift);
 addEventListener('pointercancel', lift);
@@ -163,6 +169,9 @@ function hud(force) {
   set('coins', save.coins + sim.coins, (v) => ($('coins').textContent = v));
   set('boss', Math.round((sim.landmark.hp / sim.landmark.max) * 100), (v) => ($('bosshp').style.transform = `scaleX(${v / 100})`));
   set('lvl', sim.ballLvl, (v) => ($('balllvl').textContent = `${t('ball')} ${v >= C.MAX_BALL ? t('max') : v}`));
+  const m = sim.mission;
+  set('task', m.done ? 'done' : m.have, () => { $('task').textContent = `${t('m_' + m.id, { n: m.n })}  ${m.done ? '✓' : `${m.have}/${m.n}`}`; $('task').classList.toggle('done', m.done); });
+  set('dash', Math.round((1 - sim.dashCool / C.DASH.cool) * 20) * 5, (v) => { $('dash').style.setProperty('--p', v + '%'); $('dash').classList.toggle('up', v === 100); });
   set('xp', Math.round((sim.ballLvl >= C.MAX_BALL ? 1 : sim.xp / C.xpNeed(sim.ballLvl)) * 100), (v) => ($('ballxp').style.transform = `scaleX(${v / 100})`));
 }
 
@@ -172,12 +181,22 @@ function handle(e) {
   if (e.type === 'smash') {
     audio.sfx.smash(e.o.p.tier, e.combo);
     if (e.o.p.tier > 1) pop(`+${e.coins}`, e.o.x, e.o.p.h * 0.6, e.o.z, '', 18 + e.o.p.tier * 5);
-    if (e.combo === 10 || e.combo === 25 || e.combo % 50 === 0) shout(`${t('combo')} x${e.combo}`, '#ffc926');
+    if (e.combo === 10 || e.combo === 25 || (e.combo % 50 === 0 && !sim.feverT)) shout(`${t('combo')} x${e.combo}`, '#ffc926');
     if (e.o.p.tier >= 2) freeze = 0.03 + e.o.p.tier * 0.008;
   } else if (e.type === 'hit') audio.sfx.hit();
   else if (e.type === 'grow') { audio.sfx.grow(); if (now() - grewAt > 0.9) { grewAt = now(); pop(t('bigger'), sim.ball.x, sim.ball.r * 2 + 1, sim.ball.z, '#fff', 34); } }
   else if (e.type === 'pickup') { audio.sfx.pickup(); shout(t(e.kind), { spin: '#ff7fb0', giant: '#c79bff', clock: '#5ff0dc' }[e.kind]); }
-  else if (e.type === 'van') { audio.sfx.smash(2, 10); pop(`+${e.coins}`, e.x, 2, e.z, '', 32); }
+  else if (e.type === 'van') { audio.sfx.smash(2, 10); if (e.gold) shout(t('gold'), '#ffc926'); pop(`+${e.coins}`, e.x, 2, e.z, '', e.gold ? 52 : 32); }
+  else if (e.type === 'dash') audio.sfx.dash();
+  else if (e.type === 'blast') audio.sfx.blast();
+  else if (e.type === 'zap') audio.sfx.zap();
+  else if (e.type === 'attack') audio.sfx.throw();
+  else if (e.type === 'parry') { audio.sfx.pickup(); pop(`+${e.coins}`, e.x, 2, e.z, '', 28); }
+  else if (e.type === 'ouch') { audio.sfx.caught(); pop(t('ouch'), e.x, 3, e.z, '#ff6257', 40); }
+  else if (e.type === 'awake') { audio.sfx.caught(); shout(t('awake'), '#ff6257'); }
+  else if (e.type === 'fever') { audio.sfx.pickup(); shout(t('fever'), '#ff8a1f'); }
+  else if (e.type === 'mission') { audio.sfx.pickup(); shout(`${t('done')} +${e.pay}`, '#8df08a'); }
+  else if (e.type === 'offer' && !sim.over) pickPower(e.list);
   else if (e.type === 'caught') { audio.sfx.caught(); pop(t('caught'), e.x, 3, e.z, '#ff6257', 36); }
   else if (e.type === 'win') {
     audio.sfx.win();
@@ -220,6 +239,45 @@ const once = (id, fn) => {
   const b = $(id);
   if (b) b.onclick = async () => { if (state === 'busy') return; audio.unlock(); await fn(b); };
 };
+
+const PICS = {
+  twin: '<circle cx="15" cy="27" r="11" fill="#565d78"/><circle cx="36" cy="17" r="8" fill="#8b93ad"/><path d="M23 20l6-2" fill="none"/>',
+  boom: '<path d="M25 3l5 11 12-5-5 12 11 6-12 3 2 13-13-8-11 8 1-13L3 27l11-6-5-12 12 5z" fill="#ff7a1a"/><circle cx="25" cy="25" r="7" fill="#ffe03d"/>',
+  chain: '<rect x="4" y="19" width="19" height="12" rx="6" fill="none" stroke-width="5"/><rect x="27" y="19" width="19" height="12" rx="6" fill="none" stroke-width="5"/><path d="M18 25h14" stroke-width="5"/>',
+  zap: '<path d="M29 3L10 28h12l-5 19 23-27H27z" fill="#ffe03d"/>',
+  quake: '<path d="M3 30h11l5-14 8 25 7-18 4 7h9" fill="none" stroke-width="5"/>',
+  heavy: '<path d="M16 17h18l9 27H7z" fill="#565d78"/><circle cx="25" cy="11" r="7" fill="#fff"/>',
+  time: '<circle cx="25" cy="26" r="19" fill="#5ff0dc"/><path d="M25 14v13l8 5M20 4h10" fill="none" stroke-width="4"/>',
+};
+function pickPower(list) {
+  sdk.stop();
+  panel(`<h1>${t('pick')}</h1><div class="perks">${list.map((p) => `<button class="perk" data-perk="${p}"><svg viewBox="0 0 50 50" stroke="#2b2344" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${PICS[p]}</svg>${t(p)}<small>${t(p + '_')}</small></button>`).join('')}</div>
+    <button class="btn ad" id="all">🎬 ${t('all3')}</button>`);
+  keys.clear();
+  ptr.on = false;
+  ptr.id = null;
+  stick();
+  // Ignore taps for a moment: the player's thumb is still busy steering.
+  const from = performance.now();
+  const take = (got) => {
+    sim.choose(got);
+    audio.sfx.buy();
+    if (sim.offer) return; // another pick was waiting; its event reopens the panel
+    $('panel').hidden = true;
+    document.body.classList.remove('hush');
+    state = 'play';
+    sdk.start();
+  };
+  document.querySelectorAll('[data-perk]').forEach((b) => (b.onclick = () => { if (state === 'panel' && performance.now() - from > 350) take([b.dataset.perk]); }));
+  once('all', async (b) => {
+    if (performance.now() - from < 350) return;
+    state = 'busy';
+    const ok = await sdk.rewarded();
+    state = 'panel';
+    if (ok) take(list);
+    else b.disabled = true;
+  });
+}
 
 function offerTime() {
   const left = Math.max(1, Math.ceil((sim.landmark.hp / sim.landmark.max) * 100));

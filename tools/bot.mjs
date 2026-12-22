@@ -32,6 +32,8 @@ export function play(sim, skill = 0.6, seed = 1) {
       sim.input.x = dx / d;
       sim.input.z = dz / d;
     }
+    if (sim.offer) sim.choose([sim.offer[Math.floor(rand() * sim.offer.length)]]);
+    if (rand() < 0.012 * skill) sim.dash();
     sim.step(1 / 60);
     sim.events.length = 0;
     t += 1 / 60;
@@ -47,7 +49,7 @@ export function career(skill, levels, log) {
     let n = 0, s;
     do {
       n++; runs++;
-      s = play(new Sim({ level, upgrades: up }), skill, runs * 31 + 7);
+      s = play(new Sim({ level, upgrades: up, seed: runs * 977 + level }), skill, runs * 31 + 7);
       coins += s.coins;
       if (log) console.log(`L${level} try ${n} ${s.over} ball ${s.ballLvl} left ${(s.landmark.hp / s.landmark.max * 100).toFixed(0)}% t ${s.time.toFixed(0)} coins ${s.coins} smashed ${s.smashed} up ${Object.values(up)}`);
       for (;;) {

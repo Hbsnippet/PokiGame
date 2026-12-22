@@ -9,6 +9,7 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 const PROP_COLORS = {
   flower: ['#ff5d8f', '#3f9a45'], can: ['#8d99ae', '#5f6b82'], cone: ['#ff7a1a', '#ffffff'], hydrant: ['#f03e3e', '#ffd43b'],
+  tnt: ['#f0372f', '#ffc22e', '#ffffff', '#ff7a1a'],
   mailbox: ['#3b82f6', '#ff5d5d'], fence: ['#ffffff'], bench: ['#c47a3c'], lamp: ['#fff3a6', '#3a3550'], van: ['#ffffff', '#ff5d3a', '#3a3550'],
 };
 const LANDMARK_COLORS = {
@@ -86,6 +87,41 @@ export class View {
     this.scene.add(this.ring);
 
     this.vanGeo = M.vanModel();
+    this.goldGeo = M.goldModel();
+
+    // second ball and its chain
+    this.twin = new THREE.Group();
+    const small = new THREE.Mesh(sphere.geometry, this.ballMat);
+    small.castShadow = true;
+    this.twinRod = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1, 6).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#4a4d66' }));
+    this.twin.add(small);
+    this.scene.add(this.twin, this.twinRod);
+
+    // landmark attacks: thrown models, warning circles on the ground, one laser
+    const flat = (g, o) => new THREE.Mesh(g.rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...o }));
+    this.shotGeo = M.shotModels();
+    this.shotPool = Array.from({ length: 18 }, () => {
+      const m = new THREE.Mesh(this.shotGeo.lob, this.mat);
+      m.castShadow = true;
+      const warn = new THREE.Group();
+      warn.add(flat(new THREE.RingGeometry(0.9, 1, 32), { color: '#ff2d4a' }), flat(new THREE.CircleGeometry(0.95, 32), { color: '#ff2d4a', opacity: 0.45 }));
+      warn.position.y = 0.12;
+      this.scene.add(m, warn);
+      return { m, warn };
+    });
+    this.beam = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ color: '#ff2d6a', transparent: true, opacity: 0.8 }));
+    this.scene.add(this.beam);
+    this.bolt = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ color: '#fff36b' }));
+    this.scene.add(this.bolt);
+    this.boltT = 0;
+    // shockwave rings
+    this.waves = Array.from({ length: 10 }, () => {
+      const m = flat(new THREE.RingGeometry(0.8, 1, 36), { color: '#ffb02e', opacity: 0 });
+      m.position.y = 0.4;
+      this.scene.add(m);
+      return { m, t: 1, r: 1 };
+    });
+    this.waveNext = 0;
     this.shake = 0;
     this.look = new THREE.Vector3();
     this.quality = 2;
@@ -153,8 +189,8 @@ export class View {
       });
     }
     this.shaking = new Set();
-    this.vanMeshes = sim.vans.map(() => {
-      const m = new THREE.Mesh(this.vanGeo, this.mat);
+    this.vanMeshes = sim.vans.map((v) => {
+      const m = new THREE.Mesh(v.gold ? this.goldGeo : this.vanGeo, this.mat);
       m.castShadow = true;
       this.town.add(m);
       return m;
@@ -177,6 +213,9 @@ export class View {
     this.junk.count = 0;
     this.junkNext = 0;
     this.winT = 0;
+    this.boltT = 0;
+    this.bossHop = 0;
+    this.waves.forEach((w) => { w.t = 1; });
     this.camReady = false;
     this.waiting = true;
     this.intro = 1;
@@ -185,9 +224,10 @@ export class View {
 
   place(o, wob = 0) {
     const f = 0.62 + 0.38 * (o.hp / o.max);
-    Q.setFromEuler(new THREE.Euler(Math.sin(wob * 31) * wob * 0.12, (o.rot * Math.PI) / 2, Math.cos(wob * 37) * wob * 0.12));
+    Q.setFromEuler(new THREE.Euler(Math.sin(wob * 31) * wob * 0.12, o === this.sim.landmark ? this.sim.boss.a : (o.rot * Math.PI) / 2, Math.cos(wob * 37) * wob * 0.12));
     V.set(o.x, 0, o.z);
-    S.set(1 + (1 - f) * 0.18 + wob * 0.05, f, 1 + (1 - f) * 0.18 + wob * 0.05);
+    const hop = o === this.sim.landmark ? Math.sin((this.bossHop || 0) * Math.PI) * 0.16 : 0;
+    S.set(1 + (1 - f) * 0.18 + wob * 0.05 + hop, f - hop * 1.3, 1 + (1 - f) * 0.18 + wob * 0.05 + hop);
     o.mesh.setMatrixAt(o.idx, MX.compose(V, Q, S));
     o.mesh.instanceMatrix.needsUpdate = true;
   }
@@ -219,6 +259,14 @@ export class View {
     this.chunks.instanceColor.needsUpdate = true;
   }
 
+  wave(x, z, r, color) {
+    const w = this.waves[this.waveNext];
+    this.waveNext = (this.waveNext + 1) % this.waves.length;
+    Object.assign(w, { t: 0, r });
+    w.m.position.set(x, 0.4, z);
+    w.m.material.color.set(color);
+  }
+
   puff(x, y, z, s, color = '#fff') {
     const k = this.puffNext;
     this.puffNext = (k + 1) % PUFFS;
@@ -243,13 +291,36 @@ export class View {
       this.burst(e.x, e.z, this.sim.ball.r * 1.5, 0.5, Math.min(12, 4 + e.o.p.tier * 2), this.colorsOf(e.o), 0, 0, 0.35);
       this.shake = Math.max(this.shake, Math.min(0.5, e.speed * 0.012));
     } else if (e.type === 'van') {
-      this.burst(e.x, e.z, 2, 1, 26, PROP_COLORS.van, e.vx, e.vz, 0.5);
+      this.burst(e.x, e.z, 2, 1, 26, e.gold ? ['#ffc926', '#ffe27a', '#ffffff'] : PROP_COLORS.van, e.vx, e.vz, 0.5);
       for (let i = 0; i < 6; i++) this.puff(e.x, 1, e.z, 1.3, '#ffd9a0');
       this.shake = Math.max(this.shake, 0.6);
     } else if (e.type === 'caught') {
       this.burst(e.x, e.z, 1.5, 0.5, 10, ['#ffe03d', '#ffffff'], 0, 0, 0.3);
       this.shake = Math.max(this.shake, 0.5);
-    } else if (e.type === 'grow') {
+    } else if (e.type === 'blast') {
+      this.wave(e.x, e.z, e.r, e.quake ? '#8fe9ff' : '#ffb02e');
+      if (!e.quake) for (let i = 0; i < 7; i++) this.puff(e.x + (Math.random() - 0.5) * 4, 0.6 + Math.random() * 2, e.z + (Math.random() - 0.5) * 4, 1.5, ['#ff7a1a', '#ffc22e', '#fff3a6'][i % 3]);
+      this.shake = Math.max(this.shake, 0.5);
+    } else if (e.type === 'land') {
+      this.wave(e.x, e.z, e.r * 1.2, e.ice ? '#9fdcff' : '#ff5a6e');
+      this.burst(e.x, e.z, 0.8, 0.8, 10, e.ice ? ['#d9f1ff', '#9fdcff'] : ['#fff6da', '#ff8a1f'], 0, 0, 0.4);
+      this.shake = Math.max(this.shake, 0.3);
+    } else if (e.type === 'parry' || e.type === 'fizz') {
+      this.burst(e.x, e.z, 1.5, 0.5, 12, ['#ff6fae', '#ffffff', '#ffc926'], 0, 0, 0.35);
+    } else if (e.type === 'ouch') {
+      this.burst(e.x, e.z, 1.5, 0.4, 12, e.ice ? ['#9fdcff', '#ffffff'] : ['#ffe03d', '#ff5a6e'], 0, 0, 0.3);
+      this.shake = 0.9;
+    } else if (e.type === 'dash') {
+      for (let i = 0; i < 5; i++) this.puff(e.x + (Math.random() - 0.5), 0.5, e.z + (Math.random() - 0.5), 0.9);
+    } else if (e.type === 'zap') {
+      const a = this.sim.rac;
+      V.set(e.o.x, Math.min(4, e.o.p.h * 0.6), e.o.z);
+      this.bolt.position.set(a.x, 3, a.z);
+      this.bolt.lookAt(V);
+      this.bolt.scale.set(0.22, 0.22, this.bolt.position.distanceTo(V));
+      this.boltT = 0.13;
+    } else if (e.type === 'attack') this.bossHop = 1;
+    else if (e.type === 'grow') {
       this.pop = 1;
       for (let i = 0; i < 5; i++) this.puff(this.sim.ball.x, 0.8, this.sim.ball.z, 1, '#fff3a6');
     }
@@ -302,7 +373,9 @@ export class View {
     const win = sim.over === 'win';
     u.arms[0].rotation.set(win ? 3 : -0.5 - sw * 0.7, 0, -0.5);
     u.arms[1].rotation.set(win ? 3 : -0.5 + sw * 0.7, 0, 0.5);
-    u.body.rotation.x = Math.min(0.25, sp * 0.02);
+    u.body.rotation.x = Math.min(0.25, sp * 0.02) + (sim.dashT > 0 ? 0.6 : 0);
+    h.visible = sim.safeT <= 0 || sim.over || Math.sin(now * 40) > -0.3;
+    if (sp > 8 && (this.dustT = (this.dustT || 0) + dt) > 0.16) { this.dustT = 0; this.puff(a.x, 0.25, a.z, 0.45); }
     u.head.rotation.set(0, sim.stunT > 0 ? Math.sin(now * 30) * 0.6 : 0, Math.sin(this.walk * 0.5) * 0.07);
     u.head.position.y = 1.5 + Math.abs(sw) * 0.07;
     u.tail.rotation.set(-0.5 - Math.min(0.5, sp * 0.04), Math.sin(now * 6) * 0.35, 0);
@@ -318,6 +391,22 @@ export class View {
     const br = b.r * (1 + Math.sin(this.pop * Math.PI) * 0.3);
     this.ballSpin.position.set(b.x, br, b.z);
     this.ballSpin.scale.setScalar(br);
+
+    this.ballMat.emissive.set(sim.feverT > 0 ? '#ff5a1f' : '#000000').multiplyScalar(sim.feverT > 0 ? 0.55 + Math.sin(now * 18) * 0.2 : 0);
+    if (sim.feverT > 0 && Math.random() < dt * 30) this.puff(b.x, b.r * 1.4, b.z, b.r * 0.6, Math.random() < 0.5 ? '#ff7a1a' : '#ffc22e');
+
+    const tw = sim.twin;
+    this.twin.visible = this.twinRod.visible = !!sim.perks.twin && tw.on;
+    if (this.twin.visible) {
+      this.twin.position.set(tw.x, tw.r, tw.z);
+      this.twin.scale.setScalar(tw.r);
+      this.twin.rotation.x += dt * 9;
+      this.twinRod.position.set((tw.x + a.x) / 2, 1, (tw.z + a.z) / 2);
+      this.twinRod.rotation.y = Math.atan2(tw.x - a.x, tw.z - a.z);
+      this.twinRod.scale.z = Math.hypot(tw.x - a.x, tw.z - a.z);
+    }
+
+    this.drawShots(dt, now);
 
     // chain
     const y0 = 1.1 * size, y1 = b.r;
@@ -342,7 +431,7 @@ export class View {
       if (this.trailPts.length > TRAIL) this.trailPts.pop();
     }
     const tp = this.trail.geometry.attributes.position, tc = this.trail.geometry.attributes.color;
-    COL.set(sim.spinT > 0 ? '#ff4f8b' : sim.giantT > 0 ? '#a46bff' : '#ffffff');
+    COL.set(sim.feverT > 0 ? '#ff8a1f' : sim.whipT > 0 ? '#8fe9ff' : sim.spinT > 0 ? '#ff4f8b' : sim.giantT > 0 ? '#a46bff' : '#ffffff');
     for (let i = 0; i < TRAIL; i++) {
       const p = this.trailPts[Math.min(i, this.trailPts.length - 1)];
       const f = 1 - i / (TRAIL - 1);
@@ -352,6 +441,10 @@ export class View {
       tc.setXYZW(i * 2 + 1, COL.r, COL.g, COL.b, f * p.p * 0.6);
     }
     tp.needsUpdate = tc.needsUpdate = true;
+
+    // the landmark turns to face you
+    this.bossHop = Math.max(0, (this.bossHop || 0) - dt * 2.6);
+    if (sim.boss.awake && !sim.landmark.dead) this.place(sim.landmark, sim.landmark.shakeT || 0);
 
     // damaged buildings wobble
     for (const o of this.shaking) {
@@ -454,6 +547,53 @@ export class View {
     this.sun.position.set(sx - 22, 48, sz + 16);
 
     this.r.render(this.scene, this.cam);
+  }
+
+  drawShots(dt, now) {
+    const { sim } = this;
+    let beam = null;
+    this.shotPool.forEach(({ m, warn }, i) => {
+      const s = sim.shots[i];
+      m.visible = warn.visible = false;
+      if (!s) return;
+      if (s.k === 'beam') { beam = s; return; }
+      if (s.k === 'lob') {
+        const f = Math.max(0, s.t / s.T);
+        m.geometry = s.ice ? this.shotGeo.ice : this.shotGeo.lob;
+        m.visible = s.t > 0;
+        m.position.set(s.x0 + (s.x - s.x0) * f, 9 * (1 - f) + Math.sin(f * Math.PI) * 9 + 0.6, s.z0 + (s.z - s.z0) * f);
+        m.rotation.set(now * 7, now * 5, 0);
+        m.scale.setScalar(1);
+        warn.visible = true;
+        warn.position.set(s.x, 0.12, s.z);
+        warn.scale.set(s.r, 1, s.r);
+        warn.children[1].scale.setScalar(Math.max(0.02, f));
+      } else {
+        m.geometry = this.shotGeo[s.k];
+        m.visible = true;
+        m.position.set(s.x, s.k === 'roll' ? 1.35 : 1.3, s.z);
+        m.rotation.set(s.k === 'roll' ? s.t * 9 : 0, s.a, 0, 'YXZ');
+        m.scale.setScalar(s.k === 'homing' ? 1.25 : 1);
+        if (s.k === 'homing' && Math.random() < dt * 14) this.puff(s.x - Math.sin(s.a), 1.2, s.z - Math.cos(s.a), 0.5, '#ffd9a0');
+      }
+    });
+    beam ||= sim.shots.find((s) => s.k === 'beam');
+    this.beam.visible = !!beam;
+    if (beam) {
+      const hot = beam.t > beam.warn;
+      this.beam.position.set(beam.x, 1.1, beam.z);
+      this.beam.rotation.y = beam.a;
+      this.beam.scale.set(hot ? 1.1 + Math.sin(now * 50) * 0.25 : 0.12, hot ? 0.7 : 0.12, beam.len);
+      this.beam.material.opacity = hot ? 0.85 : 0.5 + Math.sin(now * 30) * 0.3;
+    }
+    this.boltT -= dt;
+    this.bolt.visible = this.boltT > 0;
+    for (const w of this.waves) {
+      w.t = Math.min(1, w.t + dt * 2.8);
+      w.m.visible = w.t < 1;
+      w.m.scale.setScalar(Math.max(0.01, w.r * Math.sqrt(w.t)));
+      w.m.material.opacity = 0.9 * (1 - w.t);
+    }
   }
 
   stick(color) {

@@ -82,6 +82,12 @@ export function propModels(t) {
   m.lamp = [merge([
     part(cyl(0.08, 0.13, 3.1, 8), DARK, 0, 1.55, 0), part(ball(0.36, 10), '#fff3a6', 0, 3.2, 0), part(cone(0.42, 0.3, 10), DARK, 0, 3.55, 0),
   ])];
+  m.tnt = [merge([
+    part(cyl(0.5, 0.5, 1.2, 12), '#f0372f', 0, 0.6, 0), part(cyl(0.53, 0.53, 0.36, 12), WHITE, 0, 0.6, 0),
+    part(cyl(0.54, 0.54, 0.1, 12), '#a81f22', 0, 0.12, 0), part(cyl(0.54, 0.54, 0.1, 12), '#a81f22', 0, 1.1, 0),
+    part(cyl(0.05, 0.05, 0.35, 5), DARK, 0, 1.32, 0, 0.3), part(ball(0.12, 7), '#ffd43b', 0, 1.52, 0.06),
+    ...[0, 1, 2, 3].map((i) => part(box(0.12, 0.26, 0.05, 0), DARK, Math.sin(i * 1.57) * 0.54, 0.6, Math.cos(i * 1.57) * 0.54, 0, i * 1.57)),
+  ])];
   const trunk = () => part(cyl(0.2, 0.28, 1.3, 8), '#8a5a3a', 0, 0.65, 0);
   m.tree = [
     merge([trunk(), part(ball(1.15, 10), t.leaf, 0, 2.2, 0), part(ball(0.8, 9), new THREE.Color(t.leaf).offsetHSL(0, 0, 0.06), 0.35, 3.0, 0.2)]),
@@ -159,6 +165,17 @@ export function vanModel() {
   for (const z of [-1.2, 1.2]) for (const x of [-0.85, 0.85]) p.push(part(cyl(0.38, 0.38, 0.26, 12), DARK, x, 0.38, z, 0, 0, Math.PI / 2));
   return merge(p);
 }
+
+// The golden car, facing +z.
+export const goldModel = () => carModel('#ffc926').rotateY(-Math.PI / 2).scale(1, 1.1, 1);
+
+// Things the landmarks throw.
+export const shotModels = () => ({
+  lob: merge([part(new THREE.SphereGeometry(1, 14, 10).scale(0.85, 1.1, 0.85), '#fff6da'), part(new THREE.SphereGeometry(0.4, 8, 6), '#ff8a1f', 0, 0.6, 0.55), part(new THREE.SphereGeometry(0.4, 8, 6), '#ff8a1f', 0.5, -0.2, 0.5)]),
+  ice: merge([part(ball(1, 14), '#d9f1ff'), part(ball(0.4, 8), '#9fdcff', 0.5, 0.5, 0.5), part(ball(0.4, 8), '#9fdcff', -0.5, -0.2, 0.6)]),
+  roll: part(torus(0.95, 0.45, 10, 20), '#ff6fae', 0, 0, 0, 0, Math.PI / 2),
+  homing: merge([part(cyl(0.42, 0.42, 1.5, 12), WHITE, 0, 0, 0, Math.PI / 2), part(cone(0.42, 0.8, 12), '#ff5a3d', 0, 0, 1.15, Math.PI / 2), ...[0, 1, 2].map((i) => part(box(0.1, 0.9, 0.6, 0), '#ff5a3d', Math.sin(i * 2.09) * 0.5, Math.cos(i * 2.09) * 0.5, -0.6, 0, 0, -i * 2.09))]),
+});
 
 const plinth = (c) => part(box(10, 0.8, 10, 0.2), c, 0, 0.4, 0);
 

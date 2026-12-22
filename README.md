@@ -1,8 +1,8 @@
 # Wreckoon
 
-A 3D browser game made for Poki. A raccoon drags a wrecking ball through a toy town. Rubble sticks to the ball and makes it bigger, until it can flatten the giant landmark before the 60 seconds run out. Coins buy upgrades and new balls, and there are six towns that repeat with tougher buildings.
+A 3D browser game made for Poki. A raccoon drags a wrecking ball through a toy town. Rubble sticks to the ball and makes it bigger, until it can flatten the giant landmark before the 60 seconds run out. Each landmark fights back in its own way, and dashing dodges it. Every few size-ups you pick one of three powers, so rounds play differently. Coins buy upgrades and new balls, and there are six towns that repeat with tougher buildings.
 
-Controls: drag in circles on a phone, circle the mouse on a computer (click first), or use WASD / arrow keys. Esc or Space pauses.
+Controls: drag in circles on a phone, circle the mouse on a computer (click first), or use WASD / arrow keys. Dash with the blue button or a second finger on a phone, and with Space or a click on a computer. Esc or P pauses.
 
 ## Run it
 
@@ -16,7 +16,7 @@ npm run build    # writes dist/ and preview/
 - `dist/index.html` is the file to upload to Poki. It loads the Poki SDK.
 - `preview/index.html` is a test copy without the SDK. Its "video" buttons give the reward straight away.
 
-Everything (code, font, models, sound) is inside one HTML file of about 670 KB, so nothing is loaded from other sites except the Poki SDK.
+Everything (code, font, models, sound) is inside one HTML file of about 700 KB, so nothing is loaded from other sites except the Poki SDK.
 
 ## Where things are
 
@@ -33,4 +33,4 @@ Everything (code, font, models, sound) is inside one HTML file of about 670 KB, 
 ## Where the ads are
 
 - `commercialBreak` after each round, before the next one. Poki decides whether an ad shows.
-- `rewardedBreak` for +15 seconds when time runs out (once per round), and for double coins on the result screen.
+- `rewardedBreak` for +15 seconds when time runs out (once per round), for taking all three powers instead of one, and for double coins on the result screen.

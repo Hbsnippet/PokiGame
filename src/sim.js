@@ -34,6 +34,21 @@ export class Sim {
     this.giantT = 0;
     this.stunT = 0;
     this.twirl = 0;
+    this.dashT = 0;
+    this.dashCool = 0;
+    this.whipT = 0;
+    this.slowT = 0;
+    this.safeT = 0;
+    this.feverT = 0;
+    this.nextFever = C.FEVER_AT;
+    this.perks = {};
+    this.offer = null; // three perks to choose from; the game waits while this is set
+    this.picks = 0;
+    this.waiting = 0; // size-ups can land together, so extra picks queue
+    this.zapT = 1;
+    this.blasts = [];
+    this.shots = [];
+    this.boss = { awake: false, cool: 2, n: 0, a: 0 };
     this.clock = 0;
     this.input = { x: 0, z: 0 };
     const startZ = C.HALF - C.ROAD / 2;
@@ -43,7 +58,10 @@ export class Sim {
     this.grid = new Map();
     this.pickups = [];
     this.vans = [];
+    this.twin = { x: 0, z: 0, r: 0.5, on: false };
     this.buildTown();
+    const m = C.MISSIONS[(level * 3 + Math.floor(this.rand() * 3)) % C.MISSIONS.length];
+    this.mission = { ...m, have: 0, done: false, pay: C.missionPay(level) };
   }
 
   emit(type, data) {
@@ -100,7 +118,7 @@ export class Sim {
             if (r() < 0.3) continue;
             const e = 8.6;
             const [x, z] = s === 0 ? [t, e] : s === 1 ? [t, -e] : s === 2 ? [e, t] : [-e, t];
-            this.add(pick(['can', 'hydrant', 'mailbox', 'lamp', 'cone', 'can', 'bench']), cx + x + (r() - 0.5), cz + z, s >> 1);
+            this.add(pick(['can', 'hydrant', 'mailbox', 'lamp', 'cone', 'can', 'bench', 'mailbox', r() < 0.5 ? 'tnt' : 'can']), cx + x + (r() - 0.5), cz + z, s >> 1);
           }
       }
     // Parked cars and cones on the roads, clear of the spot where the player starts.
@@ -130,6 +148,8 @@ export class Sim {
       });
     }
     for (let i = 0; i < C.vanCount(this.level); i++) this.vans.push(this.placeVan({ dead: false, wait: 3 + i * 2 }));
+    // A golden car that runs away from you.
+    this.vans.push(this.placeVan({ dead: false, wait: 6, gold: true }));
   }
 
   addLot(x, z, ring, r, pick) {
@@ -150,7 +170,7 @@ export class Sim {
       const big = Math.min(0.12 + this.level * 0.03, 0.4);
       const type = roll < big ? 'tower' : roll < 0.45 ? 'flats' : roll < 0.85 ? 'shop' : 'house';
       this.add(type, x, z, type === 'shop' ? pick([0, 2]) : 0);
-      this.add('can', x + 3.5, z + 3.5);
+      this.add(r() < 0.35 ? 'tnt' : 'can', x + 3.5, z + 3.5);
       if (type === 'house') this.add('tree', x - 3.2, z - 3);
     }
   }
@@ -170,16 +190,16 @@ export class Sim {
     return C.ballRadius(this.ballLvl) * (this.giantT > 0 ? 1.7 : 1);
   }
   get chain() {
-    return C.chainLength(this.ballLvl) + (this.giantT > 0 ? 1.5 : 0);
+    return C.chainLength(this.ballLvl) * (this.perks.chain ? 1.35 : 1) + (this.giantT > 0 ? 1.5 : 0);
   }
 
   step(dt) {
+    if (this.over || this.offer) return;
     this.clock += dt;
-    if (this.over) return;
     this.time -= dt;
     this.spinT = Math.max(0, this.spinT - dt);
     this.giantT = Math.max(0, this.giantT - dt);
-    this.stunT = Math.max(0, this.stunT - dt);
+    for (const k of ['stunT', 'dashT', 'dashCool', 'whipT', 'slowT', 'safeT', 'feverT']) this[k] = Math.max(0, this[k] - dt);
     if (this.comboT > 0 && (this.comboT -= dt) <= 0) this.combo = 0;
     this.ball.r += (this.radius - this.ball.r) * Math.min(1, dt * 10);
 
@@ -187,6 +207,9 @@ export class Sim {
     this.moveBall(dt / 2);
     this.moveBall(dt / 2);
     this.moveVans(dt);
+    this.moveTwin(dt);
+    this.runPerks(dt);
+    this.runBoss(dt);
 
     for (const p of this.pickups) {
       if (p.taken) continue;
@@ -201,12 +224,14 @@ export class Sim {
 
     if (this.landmark.dead) {
       this.over = 'win';
+      this.offer = null;
       const bonus = Math.max(0, Math.ceil(this.time));
       this.coins += bonus;
       this.emit('win', { bonus });
     } else if (this.time <= 0) {
       this.time = 0;
       this.over = 'lose';
+      this.offer = null;
       this.emit('lose', { left: this.landmark.hp / this.landmark.max });
     }
   }
@@ -256,7 +281,7 @@ export class Sim {
     const a = this.rac;
     const len = Math.hypot(this.input.x, this.input.z);
     const go = this.stunT > 0 ? 0 : Math.min(1, len);
-    const sp = C.RACCOON_SPEED * (1 + 0.05 * this.up.speed + 0.02 * (this.ballLvl - 1));
+    const sp = C.RACCOON_SPEED * (1 + 0.05 * this.up.speed + 0.02 * (this.ballLvl - 1)) * (this.slowT > 0 ? 0.5 : 1);
     const tx = len > 0.01 ? (this.input.x / len) * go * sp : 0;
     const tz = len > 0.01 ? (this.input.z / len) * go * sp : 0;
     // How fast the input direction is turning, in radians per second.
@@ -269,9 +294,14 @@ export class Sim {
       this.lastDir = undefined;
       this.twirl *= Math.exp(-5 * dt);
     }
-    const k = 1 - Math.exp(-14 * dt);
-    a.vx += (tx - a.vx) * k;
-    a.vz += (tz - a.vz) * k;
+    if (this.dashT > 0) {
+      a.vx = this.dashX * C.DASH.speed;
+      a.vz = this.dashZ * C.DASH.speed;
+    } else {
+      const k = 1 - Math.exp(-20 * dt);
+      a.vx += (tx - a.vx) * k;
+      a.vz += (tz - a.vz) * k;
+    }
     a.x += a.vx * dt;
     a.z += a.vz * dt;
     if (Math.hypot(a.vx, a.vz) > 0.6) {
@@ -281,7 +311,7 @@ export class Sim {
     }
     this.near(a.x, a.z, C.RACCOON_R, (o, dx, dz) => {
       if (o.p.solid) this.pushOut(a, C.RACCOON_R, o, dx, dz);
-      else if (o.p.tier === 0 && len > 0.2) this.smash(o, a.vx, a.vz);
+      else if ((o.p.tier === 0 && len > 0.2) || this.dashT > 0) this.smash(o, a.vx, a.vz);
     });
     const e = C.HALF - 0.8;
     a.x = clamp(a.x, -e, e);
@@ -334,7 +364,7 @@ export class Sim {
         b.vx -= nx * out;
         b.vz -= nz * out;
       }
-      const pull = Math.min(d - L, 30 * dt);
+      const pull = Math.min(d - L, (this.whipT > 0 ? 70 : 30) * dt);
       b.x -= nx * pull;
       b.z -= nz * pull;
       // Swinging helps itself along, so circling winds the ball up fast.
@@ -345,7 +375,7 @@ export class Sim {
         b.vz -= nx * s;
       }
     }
-    const max = sp * 2.9;
+    const max = sp * (this.whipT > 0 ? 3.6 : 2.9);
     const v = Math.hypot(b.vx, b.vz);
     if (v > max) {
       b.vx *= max / v;
@@ -385,30 +415,223 @@ export class Sim {
 
   damage(speed) {
     const r = this.radius / 0.72;
-    return Math.pow(r, 1.9) * (Math.max(speed, 5) / 11) * (1 + 0.15 * this.up.power);
+    return Math.pow(r, 1.9) * (Math.max(speed, 5) / 11) * (1 + 0.15 * this.up.power) * (this.perks.heavy ? 1.4 : 1) * (this.whipT > 0 ? C.DASH.bonus : 1) * (this.feverT > 0 ? 1.6 : 1);
   }
 
-  hit(o, speed) {
-    if (this.clock - o.hitT < 0.28) return;
-    const dmg = this.damage(speed);
-    o.hitT = this.clock;
-    o.hp -= dmg;
-    if (o.hp > 0) {
-      this.emit('hit', { o, dmg, speed, x: this.ball.x, z: this.ball.z });
-      return;
+  // ---------- dash ----------
+  dash() {
+    if (this.over || this.offer || this.dashCool > 0 || this.stunT > 0) return false;
+    const len = Math.hypot(this.input.x, this.input.z);
+    this.dashX = len > 0.1 ? this.input.x / len : Math.sin(this.rac.a);
+    this.dashZ = len > 0.1 ? this.input.z / len : Math.cos(this.rac.a);
+    this.dashT = C.DASH.time;
+    this.dashCool = C.DASH.cool;
+    this.whipT = C.DASH.whip;
+    this.ball.vx += this.dashX * 20;
+    this.ball.vz += this.dashZ * 20;
+    this.emit('dash', { x: this.rac.x, z: this.rac.z });
+    if (this.perks.quake) this.blast(this.rac.x, this.rac.z, 5 + this.ball.r, this.damage(16), true);
+    return true;
+  }
+
+  // ---------- perks ----------
+  makeOffer() {
+    const left = C.PERKS.filter((p) => !this.perks[p]);
+    const three = [];
+    while (three.length < 3 && left.length) three.push(left.splice(Math.floor(this.rand() * left.length), 1)[0]);
+    this.offer = three;
+    this.emit('offer', { list: three });
+  }
+  choose(list) {
+    for (const p of list) {
+      if (p === 'time') this.time += 12;
+      this.perks[p] = 1;
     }
-    this.smash(o, this.ball.vx, this.ball.vz);
+    this.offer = null;
+    if (this.waiting > 0) {
+      this.waiting--;
+      this.makeOffer();
+    }
+  }
+
+  runPerks(dt) {
+    if (this.perks.zap && (this.zapT -= dt) <= 0) {
+      this.zapT = 0.9;
+      const a = this.rac;
+      let best = null, bd = 13;
+      for (const o of this.objs) {
+        if (o.dead || o.p.tier === 0) continue;
+        const d = Math.hypot(o.x - a.x, o.z - a.z) - o.hx;
+        if (d < bd) { bd = d; best = o; }
+      }
+      if (best) {
+        this.emit('zap', { o: best });
+        this.hurtObj(best, this.damage(14), 0, 0);
+      }
+    }
+    for (let i = this.blasts.length - 1; i >= 0; i--) {
+      const b = this.blasts[i];
+      if ((b.t -= dt) > 0) continue;
+      this.blasts.splice(i, 1);
+      this.blast(b.x, b.z, 5, 8 + this.damage(16));
+    }
+  }
+
+  blast(x, z, r, dmg, quake) {
+    this.emit('blast', { x, z, r, quake });
+    const list = [];
+    this.near(x, z, r, (o) => list.push(o));
+    for (const o of list) if (!o.dead) this.hurtObj(o, dmg, (o.x - x) * 2, (o.z - z) * 2);
+    for (const v of this.vans) if (!v.dead && v.wait <= 0 && Math.hypot(v.x - x, v.z - z) < r) this.wreckVan(v);
+  }
+
+  // A second, smaller ball that mirrors the first.
+  moveTwin(dt) {
+    const t = this.twin;
+    if (!this.perks.twin) return;
+    const a = this.rac, b = this.ball;
+    if (!t.on) Object.assign(t, { on: true, x: a.x, z: a.z });
+    const k = 1 - Math.exp(-14 * dt), ox = t.x, oz = t.z;
+    t.r = b.r * 0.62;
+    t.x += (a.x - (b.x - a.x) * 0.85 - t.x) * k;
+    t.z += (a.z - (b.z - a.z) * 0.85 - t.z) * k;
+    const speed = Math.min(34, Math.hypot(t.x - ox, t.z - oz) / dt);
+    if (speed > 4) this.near(t.x, t.z, t.r, (o) => this.hit(o, speed, 0.5, 'hitT2'));
+  }
+
+  // ---------- the landmark fights back ----------
+  runBoss(dt) {
+    const l = this.landmark, a = this.rac, s = this.boss;
+    const dist = Math.hypot(l.x - a.x, l.z - a.z);
+    if (!s.awake && (dist < 26 || l.hp < l.max)) {
+      s.awake = true;
+      this.emit('awake', {});
+    }
+    const want = Math.atan2(a.x - l.x, a.z - l.z) - s.a;
+    if (s.awake) s.a += Math.atan2(Math.sin(want), Math.cos(want)) * Math.min(1, dt * 3);
+    if (s.awake && !l.dead && dist < 40 && (s.cool -= dt) <= 0) {
+      s.cool = C.attackGap(this.level) * (0.55 + 0.45 * (l.hp / l.max));
+      const kinds = C.ATTACKS[C.townFor(this.level).id];
+      this.attack(kinds[s.n++ % kinds.length]);
+      if (this.level > 6 && s.n % 2) this.attack('lob');
+    }
+    for (let i = this.shots.length - 1; i >= 0; i--) if (this.moveShot(this.shots[i], dt)) this.shots.splice(i, 1);
+  }
+
+  attack(kind) {
+    const l = this.landmark, a = this.rac, r = this.rand;
+    const aim = Math.atan2(a.x - l.x, a.z - l.z);
+    const more = Math.min(3, Math.floor((this.level - 1) / 4));
+    const lob = (ox, oz, ice, wait = 0) => this.shots.push({ k: 'lob', ice, x0: l.x, z0: l.z, x: a.x + a.vx * 0.55 + ox, z: a.z + a.vz * 0.55 + oz, t: -wait, T: 1.15, r: 2.7 });
+    this.emit('attack', { kind });
+    if (kind === 'lob') for (let i = 0; i <= more; i++) lob(i ? (r() - 0.5) * 9 : 0, i ? (r() - 0.5) * 9 : 0, false, i * 0.15);
+    if (kind === 'ice') for (let i = 0; i < 2 + more; i++) lob(i ? (r() - 0.5) * 9 : 0, i ? (r() - 0.5) * 9 : 0, true, i * 0.2);
+    if (kind === 'volley') for (let i = -1; i <= 1 + more; i++) lob(Math.cos(aim) * i * 4.6, -Math.sin(aim) * i * 4.6, false, (i + 1) * 0.12);
+    if (kind === 'roll') for (let i = 0; i < 2 + more; i++) {
+      const d = aim + (i - (1 + more) / 2) * 0.34;
+      this.shots.push({ k: 'roll', x: l.x + Math.sin(d) * 6, z: l.z + Math.cos(d) * 6, a: d, v: 13, t: 0, T: 3, r: 1.3 });
+    }
+    if (kind === 'homing') for (let i = 0; i < Math.min(2, 1 + more); i++) this.shots.push({ k: 'homing', x: l.x, z: l.z, a: i ? aim - 0.9 : aim + 0.7, v: 12, t: 0, T: 3.6, r: 1 });
+    if (kind === 'beam') this.shots.push({ k: 'beam', x: l.x, z: l.z, a: aim - 0.9, w: 0.8 + more * 0.15, t: 0, warn: 0.8, T: 3.2, len: 19 });
+  }
+
+  moveShot(s, dt) {
+    const a = this.rac, b = this.ball;
+    s.t += dt;
+    if (s.k === 'lob') {
+      if (s.t < s.T) return false;
+      this.emit('land', { x: s.x, z: s.z, r: s.r, ice: s.ice });
+      if (Math.hypot(a.x - s.x, a.z - s.z) < s.r) this.hurt(s.ice);
+      return true;
+    }
+    if (s.k === 'beam') {
+      if (s.t > s.warn) {
+        s.a += s.w * dt;
+        const dx = a.x - s.x, dz = a.z - s.z, along = dx * Math.sin(s.a) + dz * Math.cos(s.a);
+        if (along > 0 && along < s.len && Math.abs(dx * Math.cos(s.a) - dz * Math.sin(s.a)) < 0.9) this.hurt();
+      }
+      return s.t > s.T || this.landmark.dead;
+    }
+    if (s.k === 'homing') {
+      const w = Math.atan2(a.x - s.x, a.z - s.z) - s.a;
+      s.a += clamp(Math.atan2(Math.sin(w), Math.cos(w)), -1.9 * dt, 1.9 * dt);
+    }
+    s.x += Math.sin(s.a) * s.v * dt;
+    s.z += Math.cos(s.a) * s.v * dt;
+    if (Math.hypot(b.x - s.x, b.z - s.z) < b.r + s.r) {
+      const coins = Math.round(3 * (1 + 0.1 * this.up.value));
+      this.coins += coins;
+      this.addCombo();
+      this.emit('parry', { x: s.x, z: s.z, coins });
+      return true;
+    }
+    if (Math.hypot(a.x - s.x, a.z - s.z) < s.r + 0.5 && this.hurt()) return true;
+    if (s.t > s.T) {
+      this.emit('fizz', { x: s.x, z: s.z });
+      return true;
+    }
+    return false;
+  }
+
+  // Dashing or spinning through an attack is safe.
+  hurt(ice) {
+    if (this.safeT > 0 || this.dashT > 0 || this.spinT > 0) return false;
+    this.safeT = 1.4;
+    this.time = Math.max(0.5, this.time - C.HIT_COST);
+    this.combo = 0;
+    if (ice) this.slowT = 2;
+    else this.stunT = 0.45;
+    this.emit('ouch', { x: this.rac.x, z: this.rac.z, ice });
+    return true;
+  }
+
+  addCombo() {
+    this.combo++;
+    this.comboT = 1.6;
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
+    // Each fire ball needs a longer streak than the last.
+    if (this.feverT <= 0 && this.combo >= this.nextFever) {
+      this.nextFever += C.FEVER_AT * 2;
+      this.feverT = 6;
+      this.emit('fever', {});
+    }
+    this.progress('combo', this.combo, true);
+  }
+
+  progress(id, n = 1, set) {
+    const m = this.mission;
+    if (m.done || m.id !== id) return;
+    m.have = Math.min(m.n, set ? Math.max(m.have, n) : m.have + n);
+    if (m.have < m.n) return;
+    m.done = true;
+    this.coins += m.pay;
+    this.emit('mission', { pay: m.pay });
+  }
+
+  hit(o, speed, scale = 1, timer = 'hitT') {
+    if (this.clock - (o[timer] ?? -1) < 0.28) return;
+    o[timer] = this.clock;
+    const from = scale < 1 ? this.twin : this.ball;
+    if (this.dashT > 0 || this.whipT > 0) this.progress('dash');
+    this.hurtObj(o, this.damage(speed) * scale, this.ball.vx, this.ball.vz, from, speed);
+  }
+
+  hurtObj(o, dmg, vx, vz, from = o, speed = 14) {
+    // No single hit takes more than 4% off a landmark, so there is always a fight.
+    o.hp -= o === this.landmark ? Math.min(dmg, o.max * 0.04) : dmg;
+    if (o.hp > 0) this.emit('hit', { o, dmg, speed, x: from.x, z: from.z });
+    else this.smash(o, vx, vz);
   }
 
   smash(o, vx, vz) {
     o.hp = 0;
     o.dead = true;
     this.smashed++;
-    this.combo++;
-    this.comboT = 1.6;
-    this.bestCombo = Math.max(this.bestCombo, this.combo);
+    this.addCombo();
+    this.progress(o.type);
+    if (o.type === 'tnt' || (this.perks.boom && this.smashed % 10 === 0)) this.blasts.push({ x: o.x, z: o.z, t: 0.09 });
     const mult = 1 + Math.min(Math.floor(this.combo / 10), 4) * 0.25;
-    const coins = Math.round(o.p.coins * mult * (1 + 0.2 * this.up.value));
+    const coins = Math.round(o.p.coins * mult * (1 + 0.1 * this.up.value) * (this.feverT > 0 ? 2 : 1));
     this.coins += coins;
     this.emit('smash', { o, coins, combo: this.combo, vx, vz });
     this.feed(o.p.xp * mult);
@@ -420,6 +643,12 @@ export class Sim {
       this.xp -= C.xpNeed(this.ballLvl);
       this.ballLvl++;
       this.emit('grow', { lvl: this.ballLvl });
+      const gained = this.ballLvl - 1 - this.up.size;
+      if (gained % 3 === 0 && this.picks < 3 && !this.landmark.dead) {
+        this.picks++;
+        if (this.offer) this.waiting++;
+        else this.makeOffer();
+      }
     }
     if (this.ballLvl >= C.MAX_BALL) this.xp = 0;
   }
@@ -434,7 +663,7 @@ export class Sim {
         continue;
       }
       v.cool = Math.max(0, v.cool - dt);
-      const away = v.cool > 0 ? -1 : 1;
+      const away = v.gold || v.cool > 0 ? -1 : 1;
       const want = Math.atan2((this.rac.x - v.x) * away, (this.rac.z - v.z) * away);
       let d = want - v.a;
       d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -449,15 +678,8 @@ export class Sim {
       v.z = clamp(v.z, -C.HALF + 1, C.HALF - 1);
       const bs = Math.hypot(this.ball.vx, this.ball.vz);
       if (bs > 5 && Math.hypot(v.x - this.ball.x, v.z - this.ball.z) < this.ball.r + 1.2) {
-        v.dead = true;
-        v.wait = 7;
-        const coins = Math.round(10 * (1 + 0.2 * this.up.value));
-        this.coins += coins;
-        this.combo++;
-        this.comboT = 1.6;
-        this.emit('van', { x: v.x, z: v.z, coins, vx: this.ball.vx, vz: this.ball.vz });
-        this.feed(15);
-      } else if (v.cool <= 0 && this.stunT <= 0 && Math.hypot(v.x - this.rac.x, v.z - this.rac.z) < 1.7) {
+        this.wreckVan(v);
+      } else if (!v.gold && this.dashT <= 0 && v.cool <= 0 && this.stunT <= 0 && Math.hypot(v.x - this.rac.x, v.z - this.rac.z) < 1.7) {
         v.cool = 3;
         this.stunT = 0.7;
         this.time = Math.max(0.5, this.time - 3);
@@ -465,5 +687,15 @@ export class Sim {
         this.emit('caught', { x: this.rac.x, z: this.rac.z });
       }
     }
+  }
+
+  wreckVan(v) {
+    v.dead = true;
+    v.wait = v.gold ? 1e9 : 7;
+    const coins = Math.round((v.gold ? 60 : 10) * (1 + 0.1 * this.up.value));
+    this.coins += coins;
+    this.addCombo();
+    this.emit('van', { x: v.x, z: v.z, coins, gold: v.gold, vx: this.ball.vx, vz: this.ball.vz });
+    this.feed(15);
   }
 }
