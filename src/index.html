@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wreckoon</title>
+<meta name="claude:search" content="Wreckoon, a 3D browser arcade game. You steer a raccoon dragging a wrecking ball through a toy town, swinging it to smash everything. Rubble sticks to the ball and makes it bigger, until it can flatten the giant landmark before the timer ends. Similar in feel to Hole.io and Katamari.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<!--SDK-->
+<style>/*CSS*/</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="stick"><i></i></div>
+<div id="hud">
+  <div id="top">
+    <div id="time">60</div>
+    <div id="boss"><span id="bossname"></span><div class="bar"><i id="bosshp"></i></div></div>
+  </div>
+  <div id="side">
+    <div class="coins"><b class="coin"></b><span id="coins">0</span></div>
+    <div class="row"><button id="mute" class="ic" aria-label="Sound"></button><button id="pause" class="ic" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button></div>
+  </div>
+  <div id="ballbar"><span id="balllvl"></span><div class="bar"><i id="ballxp"></i></div></div>
+</div>
+<div id="pops"></div>
+<div id="big"></div>
+<div id="hint"><div class="logo">WRECKOON</div><p id="goal"></p><svg id="loop" viewBox="0 0 120 80"><ellipse cx="60" cy="38" rx="42" ry="24"/><circle r="11"><animateMotion dur="1.3s" repeatCount="indefinite" path="M18 38a42 24 0 1 1 84 0a42 24 0 1 1 -84 0"/></circle></svg><p id="how"></p><small id="keys"></small></div>
+<div id="panel" hidden></div>
+<script>/*JS*/</script>
+</body>
+</html>
