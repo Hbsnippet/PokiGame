@@ -23,6 +23,9 @@ let view, sim;
 let state = 'ready'; // ready | play | paused | ending | panel | busy
 let speed = 1, freeze = 0, lastTick = 0, usedExtra = false, endT = 0;
 
+// The first touch round starts when the finger lifts. A round started by a held thumb would be silent.
+const needTap = () => !save.muted && !audio.running();
+
 function loadLevel() {
   // A new layout every try, so a retry is never the same round.
   sim = new Sim({ level: save.level, upgrades: save.up, seed: DEBUG && window.__seed ? window.__seed : (Math.random() * 1e9) | 0 });
@@ -32,7 +35,7 @@ function loadLevel() {
   const x = t(C.townFor(save.level).id);
   $('bossname').textContent = `${t('town')} ${save.level}: ${x}`;
   $('goal').textContent = t('goal', { x });
-  $('how').textContent = t(touchy ? 'touch' : 'mouse');
+  $('how').textContent = t(!touchy ? 'mouse' : needTap() ? 'tap' : 'touch');
   $('keys').textContent = save.level > 1 || touchy ? t(touchy ? 'how2' : 'how2k') : `${t('keys')} · ${t('how2k')}`;
   $('dash').hidden = !touchy;
   $('hint').classList.remove('off');
@@ -80,7 +83,7 @@ const canvas = $('game');
 canvas.addEventListener('pointerdown', (e) => {
   audio.unlock();
   if (state === 'play' && (e.pointerType === 'mouse' || ptr.on)) dash(); // click, or tap with a second finger
-  begin();
+  if (e.pointerType === 'mouse' || !needTap()) begin();
   if (e.pointerType === 'mouse') {
     Object.assign(ptr, { mouse: true, x: e.clientX, y: e.clientY });
     return;
@@ -107,7 +110,11 @@ addEventListener('pointermove', (e) => {
 const dash = () => { if (state === 'play') sim.dash(); };
 $('dash').addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); dash(); });
 const lift = (e) => { if (e.pointerId === ptr.id) { ptr.on = false; ptr.id = null; stick(); } };
-addEventListener('pointerup', lift);
+addEventListener('pointerup', (e) => {
+  audio.unlock();
+  if (e.pointerId === ptr.id) begin();
+  lift(e);
+});
 addEventListener('pointercancel', lift);
 
 function stick() {

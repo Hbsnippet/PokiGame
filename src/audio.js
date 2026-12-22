@@ -1,8 +1,11 @@
 // All sound is made in code, so there is nothing to download.
 let ctx, master, music, noiseBuf, muted = false, held = false, timer = 0, next = 0, step = 0;
 
+// Phones only allow sound after a finger is lifted, not while it is held down, so this
+// is called on both press and release until the sound is really running.
+export const running = () => !(window.AudioContext || window.webkitAudioContext) || ctx?.state === 'running';
 export function unlock() {
-  if (ctx) { if (ctx.state === 'suspended' && !held) ctx.resume(); return; }
+  if (ctx) { if (ctx.state !== 'running' && !held) ctx.resume(); return; }
   const A = window.AudioContext || window.webkitAudioContext;
   if (!A) return;
   ctx = new A();
