@@ -14,6 +14,8 @@ export const HIT_COST = 3; // seconds lost when a landmark hits you
 export const FEVER_AT = 60; // combo that sets the ball on fire
 export const RACCOON_R = 0.55;
 
+export const MAX_POWER_PICKS = 2;
+export const POWER_PICK_GAP = 15; // active simulation seconds
 export const MAX_BALL = 14;
 export const ballRadius = (lvl) => 0.72 + 0.2 * (lvl - 1);
 export const chainLength = (lvl) => 3.2 + 0.36 * (lvl - 1);

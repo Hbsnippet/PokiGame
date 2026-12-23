@@ -44,7 +44,7 @@ export class Sim {
     this.perks = {};
     this.offer = null; // three perks to choose from; the game waits while this is set
     this.picks = 0;
-    this.waiting = 0; // size-ups can land together, so extra picks queue
+    this.nextPickAt = 0;
     this.zapT = 1;
     this.blasts = [];
     this.shots = [];
@@ -233,7 +233,7 @@ export class Sim {
       this.over = 'lose';
       this.offer = null;
       this.emit('lose', { left: this.landmark.hp / this.landmark.max });
-    }
+    } else this.checkPowerPick();
   }
 
   extend(seconds) {
@@ -435,7 +435,11 @@ export class Sim {
   }
 
   // ---------- perks ----------
-  makeOffer() {
+  checkPowerPick() {
+    const gained = this.ballLvl - 1 - this.up.size;
+    if (this.offer || this.over || this.landmark.dead || this.picks >= C.MAX_POWER_PICKS) return;
+    if (gained < 3 * (this.picks + 1) || this.clock < this.nextPickAt) return;
+    this.picks++;
     const left = C.PERKS.filter((p) => !this.perks[p]);
     const three = [];
     while (three.length < 3 && left.length) three.push(left.splice(Math.floor(this.rand() * left.length), 1)[0]);
@@ -448,10 +452,7 @@ export class Sim {
       this.perks[p] = 1;
     }
     this.offer = null;
-    if (this.waiting > 0) {
-      this.waiting--;
-      this.makeOffer();
-    }
+    this.nextPickAt = this.clock + C.POWER_PICK_GAP;
   }
 
   runPerks(dt) {
@@ -643,13 +644,8 @@ export class Sim {
       this.xp -= C.xpNeed(this.ballLvl);
       this.ballLvl++;
       this.emit('grow', { lvl: this.ballLvl });
-      const gained = this.ballLvl - 1 - this.up.size;
-      if (gained % 3 === 0 && this.picks < 3 && !this.landmark.dead) {
-        this.picks++;
-        if (this.offer) this.waiting++;
-        else this.makeOffer();
-      }
     }
+    this.checkPowerPick();
     if (this.ballLvl >= C.MAX_BALL) this.xp = 0;
   }
 

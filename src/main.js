@@ -269,7 +269,6 @@ function pickPower(list) {
   const take = (got) => {
     sim.choose(got);
     audio.sfx.buy();
-    if (sim.offer) return; // another pick was waiting; its event reopens the panel
     $('panel').hidden = true;
     document.body.classList.remove('hush');
     state = 'play';

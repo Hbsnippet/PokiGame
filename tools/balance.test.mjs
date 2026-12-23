@@ -45,17 +45,39 @@ test('dashing avoids an attack, standing still does not', () => {
   }
 });
 
-test('picking a power pauses the round, and picks earned together queue up', () => {
+test('two earned picks require 15 seconds of active play between them', () => {
   const s = new Sim({ level: 1 });
-  s.feed(400);
+  s.feed(1e6);
   assert.equal(s.offer.length, 3);
   const { time } = s;
-  s.step(1 / 60);
+  for (let i = 0; i < 960; i++) s.step(1 / 60);
   assert.equal(s.time, time);
-  let picks = 0;
-  while (s.offer) { s.choose([s.offer[0]]); picks++; }
-  assert.equal(picks, s.picks);
-  assert.ok(picks >= 2);
+  assert.equal(s.clock, 0);
+  s.choose([s.offer[0]]);
+  for (let i = 0; i < 899; i++) s.step(1 / 60);
+  assert.equal(s.offer, null);
+  for (let i = 0; i < 2; i++) s.step(1 / 60);
+  assert.ok(s.clock >= 15);
+  assert.equal(s.offer.length, 3);
+  s.choose(s.offer);
+  for (let i = 0; i < 960; i++) s.step(1 / 60);
+  assert.equal(s.picks, 2);
+  assert.equal(s.offer, null);
+});
+
+test('time alone never grants a pick and a new round resets the cooldown', () => {
+  for (const level of [1, 2]) {
+    const s = new Sim({ level });
+    for (let i = 0; i < 960; i++) s.step(1 / 60);
+    assert.equal(s.offer, null);
+    s.feed(60);
+    assert.equal(s.picks, 1);
+    s.choose(s.offer);
+    for (let i = 0; i < 960; i++) s.step(1 / 60);
+    assert.equal(s.offer, null);
+    s.feed(1e6);
+    assert.equal(s.picks, 2);
+  }
 });
 
 test('a landmark survives at least 25 hits', () => {
