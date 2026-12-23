@@ -259,7 +259,7 @@ const PICS = {
 function pickPower(list) {
   sdk.stop();
   panel(`<h1>${t('pick')}</h1><div class="perks">${list.map((p) => `<button class="perk" data-perk="${p}"><svg viewBox="0 0 50 50" stroke="#2b2344" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${PICS[p]}</svg>${t(p)}<small>${t(p + '_')}</small></button>`).join('')}</div>
-    <button class="btn ad" id="all">🎬 ${t('all3')}</button>`);
+    ${sdk.hasVideos ? `<button class="btn ad" id="all">🎬 ${t('all3')}</button>` : ''}`);
   keys.clear();
   ptr.on = false;
   ptr.id = null;
@@ -316,7 +316,7 @@ function result() {
   panel(`<h1>${win ? t('win', { x }) : t(left < 50 ? 'close' : 'timeup')}</h1>
     <div class="sum"><span><b class="coin"></b>+<em id="got" style="font-style:normal">${sim.coins}</em></span>${win ? '' : `<span>${t('left', { n: left })}</span>`}<span>= <b class="coin"></b><em id="bank" style="font-style:normal"></em></span></div>
     <div class="ups" id="ups"></div><div class="skins" id="skins"></div>
-    <div class="acts"><button class="btn go" id="next">${t(win ? 'next' : 'retry')}</button>${sim.coins ? `<button class="btn ad" id="dbl">🎬 ${t('double')}</button>` : ''}</div>`, true);
+    <div class="acts"><button class="btn go" id="next">${t(win ? 'next' : 'retry')}</button>${sim.coins && sdk.hasVideos ? `<button class="btn ad" id="dbl">🎬 ${t('double')}</button>` : ''}</div>`, true);
   shop();
   once('next', async () => {
     state = 'busy';
@@ -425,7 +425,7 @@ function tick(ms) {
     hud();
   } else if (state === 'ending') {
     speed = Math.min(1, speed + real * 0.5);
-    if ((endT -= real) <= 0) sim.over === 'lose' && !usedExtra ? offerTime() : result();
+    if ((endT -= real) <= 0) sim.over === 'lose' && !usedExtra && sdk.hasVideos ? offerTime() : result();
   }
   view.draw(dt, now);
 }

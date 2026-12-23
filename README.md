@@ -10,10 +10,11 @@ Controls: drag in circles on a phone, circle the mouse on a computer (click firs
 npm install
 npm run dev      # test page on http://localhost:8080
 npm test         # a bot plays the game to check difficulty
-npm run build    # writes dist/ and preview/
+npm run build    # writes dist/, preview/ and docs/
 ```
 
 - `dist/index.html` is the file to upload to Poki. It loads the Poki SDK.
+- `docs/index.html` is the public web page, without ads or video buttons. GitHub Pages serves it once Pages is set to the `main` branch and the `/docs` folder. It is committed, so run `npm run build` before you commit game changes.
 - `preview/index.html` is a test copy without the SDK. Its "video" buttons give the reward straight away.
 
 Everything (code, font, models, sound) is inside one HTML file of about 700 KB, so nothing is loaded from other sites except the Poki SDK.

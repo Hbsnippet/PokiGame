@@ -1,6 +1,9 @@
 // Thin wrapper round the Poki SDK. The game must keep working when the SDK is blocked,
-// so every call falls through safely. PREVIEW is set by the build for the test page only.
+// so every call falls through safely. TARGET is set by the build: poki, preview or web.
 import * as audio from './audio.js';
+
+// The public web page has no ads, so it must not offer videos.
+export const hasVideos = TARGET !== 'web';
 
 let ready = false, playing = false;
 const sdk = () => (ready ? window.PokiSDK : null);
@@ -32,7 +35,7 @@ export async function commercial() {
   audio.hold(false);
 }
 export async function rewarded() {
-  if (!sdk()) return PREVIEW;
+  if (!sdk()) return TARGET === 'preview'; // the test page hands out rewards without a video
   let ok = false;
   try { ok = await sdk().rewardedBreak(() => audio.hold(true)); } catch { /* no ad */ }
   audio.hold(false);
