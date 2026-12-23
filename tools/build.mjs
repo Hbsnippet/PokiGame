@@ -10,7 +10,9 @@ const face = `@font-face{font-family:"Lilita One";src:url(data:font/woff2;base64
 const html = readFileSync('src/index.html', 'utf8');
 const debug = process.argv.includes('--debug');
 
-const site = 'https://hbsnippet.github.io/PokiGame/';
+// Vercel sets this while building. Link previews need the full address.
+const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const site = host ? `https://${host}/` : 'https://hbsnippet.github.io/PokiGame/';
 const about = 'Swing a wrecking ball, smash the whole town and flatten the giant landmark. Free to play in your browser.';
 const HEAD = {
   poki: '<script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>',

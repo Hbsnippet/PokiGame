@@ -14,7 +14,7 @@ npm run build    # writes dist/, preview/ and docs/
 ```
 
 - `dist/index.html` is the file to upload to Poki. It loads the Poki SDK.
-- `docs/index.html` is the public web page, without ads or video buttons. GitHub Pages serves it once Pages is set to the `main` branch and the `/docs` folder. It is committed, so run `npm run build` before you commit game changes.
+- `docs/index.html` is the public web page, without ads or video buttons. Vercel builds and serves it using `vercel.json`. GitHub Pages can also serve it from the `main` branch and the `/docs` folder. It is committed, so run `npm run build` before you commit game changes.
 - `preview/index.html` is a test copy without the SDK. Its "video" buttons give the reward straight away.
 
 Everything (code, font, models, sound) is inside one HTML file of about 700 KB, so nothing is loaded from other sites except the Poki SDK.
